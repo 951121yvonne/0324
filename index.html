@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>淡江大學 - 數位水族造景</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/addons/p5.sound.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #050a10; /* 深色背景防止 iframe 載入前的閃爍 */
+        }
+
+        /* 背景控制：將網站固定在最底層 */
+        #background-iframe {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: none;
+            z-index: -1;
+        }
+
+        /* 畫布控制：覆蓋在最上層，但允許滑鼠穿透點擊網站 */
+        #p5-canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none; /* 改為 none 以允許滑鼠穿透畫布操作後方網頁 */
+        }
+    </style>
+</head>
+<body>
+
+    <iframe 
+        id="background-iframe" 
+        src="https://www.tku.edu.tw/" 
+        title="淡江大學官網">
+    </iframe>
+
+    <div id="p5-canvas-container"></div>
+
+    <script>
+        let allWeeds = [];
+        let stones = [];
+        let bubbles = [];
+        let fishes = [];
+        let lightRays = [];
+        let splashes = [];
+        let popSound;
+
+        function preload() {
+            popSound = loadSound('pop.mp3');
+        }
+
+        function setup() {
+            // 建立全螢幕畫布並放入指定容器
+            let canvas = createCanvas(windowWidth, windowHeight);
+            canvas.parent('p5-canvas-container');
+            
+            initAquarium();
+
+            // 設定音量，避免太吵
+            if (popSound) popSound.setVolume(0.1);
+        }
+
+        function initAquarium() {
+            allWeeds = [];
+            stones = [];
+            bubbles = [];
+            fishes = [];
+            lightRays = [];
+            splashes = [];
+
+            // 1. 生成底部的石頭 (底層數據)
+            // 數量根據寬度調整，確保鋪滿
+            let stoneCount = width / 8; 
+            for (let i = 0; i < stoneCount; i++) {
+                stones.push({
+                    x: random(-50, width + 50),
+                    y: random(height - 45, height + 10),
+                    w: random(50, 100),
+                    h: random(25, 45),
+                    clr: color(random(80, 130), random(75, 110), 70, 240), // 灰褐色系
+                    rot: random(TWO_PI),
+                    shiny: random() > 0.5 // 是否有高光
+                });
+            }
+
+            // 2. 生成茂密的水草
+            // width / 5 代表極高密度，產生森林感
+            let weedDensity = width / 5
+        ; 
+            for (let i = 0; i < weedDensity; i++) {
+                let x = random(width);
+                let typeRand = random();
+                let type = 'thin';
+                if (typeRand > 0.7) type = 'red';      // 30% 紅草
+                if (typeRand > 0.9) type = 'wide';    // 12% 寬葉草
+
+                // 隨機高度：背景高、前景矮
+                let hBase = random(height * 0.2, height * 0.6
+                
+                );
+                
+                allWeeds.push({
+                    x: x,
+                    rid: random(10000),
+                    h: hBase,
+                    type: type,
+                    clr: getWeedColor(type),
+                    offset: random(TWO_PI),
+                    speed: random(0.008, 0.015)
+                });
+            }
+            
+            // 核心技巧：按高度排序，讓後景先畫，前景最後畫以產生立體感
+            allWeeds.sort((a, b) => b.h - a.h);
+
+            // 3. 生成魚群
+            // 改為群聚行為：集中初始位置、速度相近、棲息於上方
+            let schoolX = random(width * 0.2, width * 0.8);
+            for (let i = 0; i < 15; i++) {
+                fishes.push({
+                    x: schoolX + random(-80, 80), // 初始位置集中
+                    y: random(height * 0.1, height * 0.3), // 集中在上方水域
+                    baseY: random(height * 0.1, height * 0.3), // 記住各自的棲息深度基準
+                    size: random(20, 35),
+                    speed: random(1.5, 2.0), // 速度相近以維持隊形
+                    dir: 1, // 初始統一向右游
+                    clr: color(255, random(160, 240), 60), // 明亮的橘黃色
+                    seed: random(100) // 用於個別擺動
+                });
+            }
+
+            // 4. 生成水下光線 (God Rays)
+            for (let i = 0; i < 7; i++) {
+                lightRays.push({
+                    x: random(width),         // 光線源頭 X
+                    w: random(60, 150),       // 光束寬度
+                    tilt: random(-0.4, 0.4),  // 傾斜角度
+                    alpha: random(15, 40),    // 透明度 (淡淡的)
+                    speed: random(0.002, 0.005) // 晃動速度
+                });
+            }
+        }
+
+        function getWeedColor(type) {
+            if (type === 'red') return color(random(170, 230), random(40, 70), 60, 200);
+            if (type === 'wide') return color(random(130, 180), 220, 90, 170);
+            return color(random(40, 90), random(160, 210), 60, 200);
+        }
+
+        function draw() {
+            // 使用 clear() 保持背景透明，讓 iframe 露出
+            clear(); 
+            
+            // A. 先畫一部分石頭作為背景
+            drawStoneLayer(0.85);
+
+            // B. 繪製所有茂密的水草
+            for (let w of allWeeds) {
+                renderWeed(w);
+            }
+
+            // B2. 繪製游動的魚 (在水草與前景石頭之間)
+            drawFishes();
+
+            // C. 再畫一部分石頭蓋在水草根部 (Sandwich Effect)
+            drawStoneLayer(1.0);
+
+            // D. 繪製氣泡
+            drawBubbles();
+
+            // D2. 繪製水花特效
+            drawSplashes();
+
+            // E. 繪製穿透的光線 (最上層氛圍)
+            drawLightRays();
+        }
+
+        function drawStoneLayer(bright) {
+            push();
+            noStroke();
+            for (let s of stones) {
+                fill(red(s.clr) * bright, green(s.clr) * bright, blue(s.clr) * bright);
+                push();
+                translate(s.x, s.y);
+                rotate(s.rot);
+                ellipse(0, 0, s.w, s.h);
+                if (s.shiny) {
+                    fill(255, 255, 255, 40);
+                    ellipse(-s.w/5, -s.h/5, s.w/4, s.h/4);
+                }
+                pop();
+            }
+            pop();
+        }
+
+        function renderWeed(w) {
+            push();
+            noFill();
+            stroke(w.clr);
+            
+            let segments = 12; // 切割段數
+            let step = w.h / segments;
+            
+            beginShape();
+            curveVertex(w.x, height); // 起點控制點
+
+            for (let i = 0; i <= segments; i++) {
+                let y = height - (i * step);
+                
+                // 根部較硬，頂部較柔軟
+                let stiffness = map(i, 0, 5, 0, 1, true);
+                
+                // 基於 Perlin Noise 的物理波動
+                let time = frameCount * w.speed + w.offset;
+                let nx = noise(i * 0.15, time, w.rid * 0.005) - 0.5;
+                let dx = nx * 220 * stiffness;
+                let curX = w.x + dx;
+
+                // 根據品種設定粗細變化
+                let weight;
+                if (w.type === 'wide') {
+                    weight = map(i, 0, segments, 45, 10); // 下寬上尖 (加粗)
+                } else {
+                    weight = map(i, 0, segments, 20, 4); // (加粗)
+                }
+                
+                strokeWeight(weight);
+                curveVertex(curX, y);
+
+                // 繪製側邊小葉子增加茂密度
+                if (i > 3 && i % 3 === 0) {
+                    drawLeaf(curX, y, nx, weight, (i % 2 === 0));
+                }
+            }
+            
+            curveVertex(w.x + (noise(segments * 0.15, frameCount * w.speed, w.rid) - 0.5) * 220, height - w.h); 
+            endShape();
+            pop();
+        }
+
+        function drawFishes() {
+            // 群體共同的波浪起伏 (模擬洋流讓魚群一起升降)
+            let schoolWave = map(noise(frameCount * 0.003), 0, 1, -40, 40);
+
+            for (let f of fishes) {
+                // X 軸移動
+                f.x += f.speed * f.dir;
+
+                // Y 軸移動：基準層 + 群體波浪 + 個體擺動
+                // 這樣牠們會一起上下潛浮，看起來像在群游
+                let indWave = sin(frameCount * 0.05 + f.seed) * 15;
+                let targetY = f.baseY + schoolWave + indWave;
+                f.y += (targetY - f.y) * 0.05; // 平滑跟隨
+
+                // 邊界檢查：碰到邊緣轉向
+                if (f.dir === 1 && f.x > width + 50) {
+                    f.dir = -1;
+                } else if (f.dir === -1 && f.x < -50) {
+                    f.dir = 1;
+                }
+
+                // 繪製魚
+                push();
+                translate(f.x, f.y);
+                scale(f.dir, 1); // 根據方向翻轉圖形 (1 為右, -1 為左)
+
+                noStroke();
+                fill(f.clr);
+                // 魚身
+                ellipse(0, 0, f.size, f.size * 0.6);
+                // 魚尾
+                triangle(-f.size * 0.3, 0, -f.size * 0.8, -f.size * 0.3, -f.size * 0.8, f.size * 0.3);
+                // 魚眼
+                fill(255);
+                ellipse(f.size * 0.25, -f.size * 0.15, f.size * 0.2);
+                fill(0);
+                ellipse(f.size * 0.3, -f.size * 0.15, f.size * 0.1);
+                
+                pop();
+            }
+        }
+
+        function drawLeaf(x, y, nx, w, side) {
+            push();
+            strokeWeight(w * 0.5);
+            let dir = side ? 1 : -1;
+            // 葉片斜向生長
+            line(x, y, x + (dir * 25 * abs(nx+0.5)), y - 12);
+            pop();
+        }
+
+        function drawBubbles() {
+            // 由於改為 pointer-events: none 以操作網頁，點擊功能失效
+            // 因此改為自動隨機產生氣泡，以保留氣泡特效
+            if (random() < 0.03) { // 每幀約 3% 機率產生氣泡
+                bubbles.push({
+                    x: random(width),
+                    y: height + 20,
+                    size: random(5, 12),
+                    speed: random(1, 3),
+                    seed: random(100)
+                });
+            }
+
+            for (let i = bubbles.length - 1; i >= 0; i--) {
+                let b = bubbles[i];
+                // 氣泡上升並左右輕微搖擺
+                b.y -= b.speed;
+                b.x += sin(frameCount * 0.1 + b.seed) * 0.5;
+                
+                // 繪製氣泡外觀
+                push();
+                stroke(255, 150); // 半透明白線
+                strokeWeight(1);
+                fill(255, 40);    // 淡白色填充
+                ellipse(b.x, b.y, b.size);
+                
+                // 加上一點高光
+                noStroke();
+                fill(255, 200);
+                ellipse(b.x - b.size * 0.2, b.y - b.size * 0.2, b.size * 0.3);
+                pop();
+
+                // 當氣泡到達水面 (y < 0) 時破裂並發出聲音
+                if (b.y < 0) {
+                    // 產生水花特效
+                    createSplash(b.x, 0);
+
+                    // 播放破裂聲
+                    if (popSound && popSound.isLoaded()) popSound.play();
+                    bubbles.splice(i, 1);
+                }
+            }
+        }
+
+        function createSplash(x, y) {
+            // 隨機產生 5 到 8 個小水滴粒子
+            let count = random(5, 8);
+            for (let i = 0; i < count; i++) {
+                splashes.push({
+                    x: x,
+                    y: y,
+                    vx: random(-2, 2),   // 左右隨機擴散
+                    vy: random(-2, -5),  // 初始向上噴濺力道
+                    size: random(2, 5),  // 大小
+                    alpha: 255           // 透明度
+                });
+            }
+        }
+
+        function drawSplashes() {
+            for (let i = splashes.length - 1; i >= 0; i--) {
+                let s = splashes[i];
+                s.x += s.vx;
+                s.y += s.vy;
+                s.vy += 0.2;   // 重力加速度 (讓水滴往下掉)
+                s.alpha -= 10; // 快速變淡消失
+
+                if (s.alpha <= 0) {
+                    splashes.splice(i, 1); // 移除看不見的粒子
+                } else {
+                    push();
+                    noStroke();
+                    fill(255, s.alpha);
+                    ellipse(s.x, s.y, s.size);
+                    pop();
+                }
+            }
+        }
+
+        function drawLightRays() {
+            push();
+            noStroke();
+            // 使用 ADD 模式讓光線重疊時產生發光感
+            blendMode(ADD);
+            
+            for (let r of lightRays) {
+                // 模擬光線隨著水波緩慢偏移
+                let sway = sin(frameCount * r.speed) * 40;
+                
+                fill(220, 250, 255, r.alpha); // 淡藍白色光
+                
+                beginShape();
+                // 光源來自畫面頂部上方
+                vertex(r.x - r.w/2, -100); 
+                vertex(r.x + r.w/2, -100);
+                // 投射到底部，根據傾斜角度與擺動偏移
+                vertex(r.x + r.w * 2 + (height * r.tilt) + sway, height + 100);
+                vertex(r.x - r.w * 2 + (height * r.tilt) + sway, height + 100);
+                endShape(CLOSE);
+            }
+            pop();
+        }
+
+        function mousePressed() {
+            // 每次點擊產生一組隨機氣泡
+            for (let i = 0; i < 6; i++) {
+                bubbles.push({
+                    x: mouseX + random(-15, 15),
+                    y: mouseY + random(-10, 10),
+                    size: random(5, 15),
+                    speed: random(1, 3),
+                    seed: random(100) // 用於產生不同的搖擺節奏
+                });
+            }
+        }
+
+        // 響應式視窗調整
+        function windowResized() {
+            resizeCanvas(windowWidth, windowHeight);
+            initAquarium();
+        }
+    </script>
+</body>
+</html>
